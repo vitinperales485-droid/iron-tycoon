@@ -1,0 +1,42 @@
+name: Compilar Iron Tycoon
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descomprimir el proyecto
+        run: unzip -o project.zip -d build-src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Instalar plataforma Android 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Compilar AAB (sin firmar)
+        working-directory: build-src
+        run: gradle --no-daemon bundleRelease
+
+      - name: Publicar el AAB como release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build-src/app/build/outputs/bundle/release/app-release.aab iron-tycoon-unsigned.aab
+          gh release create "build-${{ github.run_number }}" iron-tycoon-unsigned.aab \
+            --title "Build ${{ github.run_number }}" --notes "AAB sin firmar generado automaticamente."
